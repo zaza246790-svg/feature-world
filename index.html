@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Feature World - Enhanced Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin:0; overflow:hidden; background:#000; touch-action:none; }
+    #canvas-container { width:100vw; height:100vh; }
+  </style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+
+let scene, camera, renderer;
+let character, terrain;
+const noise = new SimplexNoise();
+
+const keys = { up:false, down:false, left:false, right:false, jump:false, shift:false };
+let speed = 0.15;
+let gravity = 0.01;
+let jumpVelocity = 0;
+let canDoubleJump = true;
+
+init();
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87ceeb);
+
+  camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 500);
+  camera.position.set(0,6,10);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  document.getElementById("canvas-container").appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xffffff,0.6));
+  const sun = new THREE.DirectionalLight(0xffffff,0.8);
+  sun.position.set(50,100,50);
+  sun.castShadow = true;
+  scene.add(sun);
+
+  createTerrain();
+  createCharacter();
+
+  addEventListener("resize", onResize);
+  addEventListener("keydown", e=>handleKey(e,true));
+  addEventListener("keyup", e=>handleKey(e,false));
+
+  animate();
+}
+
+function terrainHeight(x,z){
+  return noise.noise(x*0.02, z*0.02) * 4;
+}
+
+function createTerrain(){
+  const geo = new THREE.PlaneGeometry(200,200,100,100);
+  const pos = geo.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    pos.setZ(i, terrainHeight(x,y));
+  }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({color:0x4caf50, flatShading:true});
+  terrain = new THREE.Mesh(geo, mat);
+  terrain.rotation.x = -Math.PI/2;
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+}
+
+function createCharacter(){
+  character = new THREE.Mesh(
+    new THREE.BoxGeometry(1,2,1),
+    new THREE.MeshStandardMaterial({color:0x8b4513})
+  );
+  character.castShadow = true;
+  scene.add(character);
+}
+
+function handleKey(e,s){
+  if(e.key==="w"||e.key==="ArrowUp") keys.up=s;
+  if(e.key==="s"||e.key==="ArrowDown") keys.down=s;
+  if(e.key==="a"||e.key==="ArrowLeft") keys.left=s;
+  if(e.key==="d"||e.key==="ArrowRight") keys.right=s;
+  if(e.key===" ") keys.jump=s;
+  if(e.key==="Shift") keys.shift=s;
+}
+
+function update(){
+  const dir = new THREE.Vector3(
+    (keys.right?1:0)-(keys.left?1:0),
+    0,
+    (keys.down?1:0)-(keys.up?1:0)
+  );
+
+  if(dir.length()){
+    dir.normalize();
+    const sprint = keys.shift ? 2 : 1;
+    character.position.add(dir.multiplyScalar(speed*sprint));
+    character.rotation.y = Math.atan2(dir.x, dir.z);
+  }
+
+  if(keys.jump){
+    if(jumpVelocity===0) jumpVelocity=0.28;
+    else if(canDoubleJump){ jumpVelocity=0.24; canDoubleJump=false; }
+  }
+
+  jumpVelocity -= gravity;
+  character.position.y += jumpVelocity;
+
+  const ground = terrainHeight(character.position.x, character.position.z)+1;
+  if(character.position.y<=ground){
+    character.position.y=ground;
+    jumpVelocity=0;
+    canDoubleJump=true;
+  }
+
+  const camPos = character.position.clone().add(new THREE.Vector3(0,6,10));
+  camera.position.lerp(camPos,0.08);
+  camera.lookAt(character.position);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  update();
+  renderer.render(scene,camera);
+}
+
+function onResize(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+</script>
+
+</body>
+</html>
